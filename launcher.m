@@ -86,18 +86,20 @@ int main(void)
             [app setActivationPolicy:NSApplicationActivationPolicyRegular];
             [app activateIgnoringOtherApps:YES];
             NSUserDefaults *settings = NSUserDefaults.standardUserDefaults;
-            NSArray *keys = @[@"Invulnerability", @"UnlimitedMP", @"FullWeaponGauge"];
-            NSArray *titles = @[@"Invulnerability", @"Unlimited MP", @"Keep weapon gauge at 100%"];
+            BOOL hasFPSOverlay = [[bundle objectForInfoDictionaryKey:@"ManaHasFPSOverlay"] boolValue];
+            NSArray *keys = @[@"Invulnerability", @"UnlimitedMP", @"FullWeaponGauge", @"ShowFPS"];
+            NSArray *titles = @[@"Invulnerability", @"Unlimited MP", @"Keep weapon gauge at 100%", @"Show FPS"];
             NSStackView *options = [NSStackView stackViewWithViews:@[]];
             options.orientation = NSUserInterfaceLayoutOrientationVertical;
             options.alignment = NSLayoutAttributeLeading;
             options.spacing = 8;
-            [options setFrameSize:NSMakeSize(270, 90)];
+            [options setFrameSize:NSMakeSize(270, hasFPSOverlay ? 116 : 90)];
             NSMutableArray<NSButton *> *switches = [NSMutableArray array];
-            for (NSUInteger i = 0; i < keys.count; ++i) {
+            for (NSUInteger i = 0; i < (hasFPSOverlay ? keys.count : 3); ++i) {
                 NSButton *toggle = [NSButton checkboxWithTitle:titles[i] target:nil action:NULL];
                 NSNumber *saved = [settings objectForKey:keys[i]];
-                toggle.state = !saved || saved.boolValue ? NSControlStateValueOn : NSControlStateValueOff;
+                BOOL enabled = saved ? saved.boolValue : i < 3;
+                toggle.state = enabled ? NSControlStateValueOn : NSControlStateValueOff;
                 [options addArrangedSubview:toggle];
                 [switches addObject:toggle];
             }
@@ -114,6 +116,8 @@ int main(void)
             setenv("SOM_RANDI_DAMAGE_CONTROL", switches[0].state == NSControlStateValueOn ? "0" : "1", 1);
             setenv("SOM_PARTY_MP_ENABLED", switches[1].state == NSControlStateValueOn ? "1" : "0", 1);
             setenv("SOM_PARTY_STAMINA_ENABLED", switches[2].state == NSControlStateValueOn ? "1" : "0", 1);
+            if (hasFPSOverlay)
+                setenv("MANA_MAC_SHOW_FPS", switches[3].state == NSControlStateValueOn ? "1" : "0", 1);
         }
         NSURL *log = [support URLByAppendingPathComponent:@"launch.log"];
         int fd = open(log.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);

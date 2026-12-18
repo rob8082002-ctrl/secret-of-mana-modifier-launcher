@@ -93,3 +93,41 @@ lacks the unlimited-MP and post-swing-gauge switch hooks. The launcher
 builder rejected that binary before packaging. No combat or offensive spell
 was exercised with this link. The earlier copied-save results above apply
 to the separately built modifier runtime.
+
+### Relinking the modifier overlays
+
+For a release manifest with the 25725 shard layout, pass
+`--modifier-source PATH --modifier-shards PATH` to `build.py link-release`.
+The linker replaces the four ordered stamina and MP overlay inputs with
+freshly compiled local objects. Keeping their original positions preserves
+precedence over the base guest object. Invulnerability remains in its
+existing release overlay. The launcher checks for all three hooks before
+packaging. The ordered shard build uses local lifted shard sources. The
+monolithic output of `prepare-vita` is a separate development probe.
+
+Pass `--fps-presenter PATH` with the matching release
+`mac_interactive_pad.m` to rebuild the Mac Metal presentation object. The
+packaged launcher offers **Show FPS** for runtimes with this support. The
+top-left overlay counts new game frames with a rolling
+`CACurrentMediaTime()` average and respects the Mac content view insets.
+The iOS, iPadOS, and tvOS presentation paths are separate from this launcher.
+
+The new ARM64 modifier link passed the launcher's hook and signature checks.
+In copied-save replays, invulnerability preserved HP at 50/45/40 through
+boss hits. The off run allowed lethal damage. The post-swing gauge logged
+an immediate reset to 100% when enabled. With it disabled, the matched HUD
+capture showed 35% while recovering. The Mac FPS build displayed a
+top-left 50 FPS readout during the opening logo.
+
+For the separate UIKit host, `build.py prepare-mobile-fps --host ios_app.m
+--output NEW_HOST.m` prepares an opt-in overlay using the view's safe-area
+layout guide. It reads the mobile app's `ShowFPS` preference at scene
+startup. The generated host compiled as ARM64 against the iOS and tvOS
+SDKs. The iOS SDK covers iPhone and iPad. This check did not install or run
+the mobile build on a device.
+
+On the FPS-enabled ARM64 build, the paired enemy-targeted Popoi spell
+replays preserved 8 MP with Unlimited MP on and spent 3 MP (8 → 5) with it
+off. Both reached the 3,600-frame stop without a logged guest fault.
+This verifies the tested cast. Other offensive routes, including the
+previously faulting Fire Bouquet and Change Form routes, were not retested.

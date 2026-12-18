@@ -23,13 +23,12 @@ SHARDS = {
 def run(*cmd, cwd=None):
     subprocess.run(cmd, check=True, cwd=cwd)
 
-def relink(args, work):
-    command = json.loads(args.link_command.read_text())
+def replace_modifier_shards(command, source_root, shards, work):
     for object_path, source_path in SHARDS.items():
         matches = [i for i, arg in enumerate(command) if arg.endswith("/" + object_path)]
         if len(matches) != 1:
             raise ValueError(f"Expected one link input ending in {object_path}")
-        source = (args.shards / source_path).read_text()
+        source = (shards / source_path).read_text()
         for function, flag in (("spend_mp", "SOM_PARTY_MP_ENABLED"),
                                ("swing_stamina", "SOM_PARTY_STAMINA_ENABLED")):
             anchor = f"mana_mac_party_{function}(uint32_t stats, uint32_t proposed)\n{{"
@@ -45,9 +44,14 @@ def relink(args, work):
         cfile.write_text(source)
         obj = cfile.with_suffix(".o")
         run("/usr/bin/cc", "-arch", "arm64", "-O2", "-ffp-contract=off",
-            "-I", args.source / "vitarecomp/include", "-I", args.source / "native-metal",
+            "-I", source_root / "vitarecomp/include", "-I", source_root / "native-metal",
             "-c", cfile, "-o", obj)
         command[matches[0]] = str(obj)
+
+
+def relink(args, work):
+    command = json.loads(args.link_command.read_text())
+    replace_modifier_shards(command, args.source, args.shards, work)
     target = work / "mana-runtime"
     command[command.index("-o") + 1] = str(target)
     run(*command, cwd=args.link_directory)
@@ -131,13 +135,117 @@ def compile_release_objects(argv):
         run("cmake", "--build", build, "--target", target)
 
 
+def replace_fps_presenter(command, source_root, presenter, work):
+    matches = [i for i, arg in enumerate(command) if Path(arg).name == "pad.o"]
+    if len(matches) != 1:
+        raise ValueError("Expected one release pad.o input.")
+    source = presenter.read_text()
+    edits = (
+        ("    static mana_mac_fps_meter meter;",
+         '    const char *enabled = getenv("MANA_MAC_SHOW_FPS");\n'
+         "    if (!enabled || strcmp(enabled, \"1\") != 0) return;\n"
+         "    static mana_mac_fps_meter meter;"),
+        ("    const CGFloat y = presentation_layer.geometryFlipped ? 12 : CGRectGetHeight(bounds) - 36;\n"
+         "    const CGRect placement = CGRectMake(12, y, 76, 24);",
+         "    const NSEdgeInsets insets = window.contentView.safeAreaInsets;\n"
+         "    const CGFloat top = 12 + insets.top;\n"
+         "    const CGFloat y = presentation_layer.geometryFlipped ? top : CGRectGetHeight(bounds) - top - 24;\n"
+         "    const CGRect placement = CGRectMake(12 + insets.left, y, 76, 24);"),
+        ("        update_fps_overlay(frame);\n", ""),
+        ("            publish_host_snapshot(texture, queue, frame);",
+         "            publish_host_snapshot(texture, queue, frame);\n            update_fps_overlay(frame);"),
+        ("        [command presentDrawable:drawable];",
+         "        [command presentDrawable:drawable];\n        update_fps_overlay(frame);"),
+    )
+    for old, new in edits:
+        if source.count(old) != 1:
+            raise ValueError(f"Unexpected release Metal presenter layout at: {old.strip()}")
+        source = source.replace(old, new)
+    patched = work / "fps-presenter.m"
+    obj = patched.with_suffix(".o")
+    patched.write_text(source)
+    run("/usr/bin/clang", "-arch", "arm64", "-O2", "-fobjc-arc",
+        "-I", source_root / "native-metal", "-I", source_root / "vitarecomp/include",
+        "-c", patched, "-o", obj)
+    command[matches[0]] = str(obj)
+
+
+def prepare_mobile_fps(argv):
+    parser = argparse.ArgumentParser(description="Prepare an opt-in UIKit FPS overlay in a separate host source.")
+    parser.add_argument("--host", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    output = args.output.resolve()
+    if output.exists() or output.is_relative_to(ROOT) or output.suffix != ".m":
+        parser.error("Choose a new Objective-C file outside the launcher checkout.")
+    source = args.host.read_text()
+    anchors = (
+        ('#import "mac_present.h"', '#import "mac_present.h"\n#include "mac_fps_meter.h"'),
+        ("static CAMetalLayer *displayLayer;", """static CAMetalLayer *displayLayer;
+static __weak UIView *fpsView;
+static atomic_bool mobileFPSEnabled;
+
+static void updateMobileFPS(uint64_t frame)
+{
+    static mana_mac_fps_meter meter;
+    const unsigned fps = mana_mac_fps_sample(&meter, frame, CACurrentMediaTime());
+    if (!fps) return;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *view = fpsView;
+        if (!view) return;
+        static UILabel *label;
+        if (label.superview != view) {
+            [label removeFromSuperview];
+            label = [UILabel new];
+            label.translatesAutoresizingMaskIntoConstraints = NO;
+            label.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightSemibold];
+            label.textColor = UIColor.whiteColor;
+            label.backgroundColor = [UIColor colorWithWhite:0.05 alpha:0.76];
+            label.textAlignment = NSTextAlignmentCenter;
+            label.userInteractionEnabled = NO;
+            label.layer.cornerRadius = 8;
+            label.clipsToBounds = YES;
+            [view addSubview:label];
+            UILayoutGuide *safe = view.safeAreaLayoutGuide;
+            [NSLayoutConstraint activateConstraints:@[
+                [label.topAnchor constraintEqualToAnchor:safe.topAnchor constant:12],
+                [label.leftAnchor constraintEqualToAnchor:safe.leftAnchor constant:12],
+                [label.widthAnchor constraintEqualToConstant:76],
+                [label.heightAnchor constraintEqualToConstant:24],
+            ]];
+        }
+        label.text = [NSString stringWithFormat:@"%u FPS", fps];
+    });
+}"""),
+        ("        [command presentDrawable:drawable];",
+         "        [command presentDrawable:drawable];\n"
+         '        if (atomic_load(&mobileFPSEnabled)) updateMobileFPS(frame);'),
+        ("    displayLayer = (CAMetalLayer *)self.game.view.layer;",
+         "    displayLayer = (CAMetalLayer *)self.game.view.layer;\n    fpsView = self.game.view;\n"
+         '    atomic_store(&mobileFPSEnabled, [NSUserDefaults.standardUserDefaults boolForKey:@"ShowFPS"]);'),
+    )
+    for old, new in anchors:
+        if source.count(old) != 1:
+            raise ValueError(f"Unexpected UIKit Metal presenter layout at: {old.strip()}")
+        source = source.replace(old, new)
+    output.write_text(source)
+
+
 def link_release(argv):
     parser = argparse.ArgumentParser(description="Link the ordered release manifest in a new directory.")
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--link-directory", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--modifier-source", type=Path)
+    parser.add_argument("--modifier-shards", type=Path)
+    parser.add_argument("--fps-presenter", type=Path, help="Matching release mac_interactive_pad.m")
     parser.add_argument("--map-root", nargs=2, metavar=("RECORDED", "LOCAL"), action="append", default=[])
     args = parser.parse_args(argv)
+    if bool(args.modifier_source) != bool(args.modifier_shards):
+        parser.error("Provide both --modifier-source and --modifier-shards, or neither.")
+    if args.fps_presenter and not args.modifier_source:
+        parser.error("--fps-presenter requires the modifier source and shard paths.")
     command = json.loads(args.manifest.read_text())
     if (not isinstance(command, list) or not all(isinstance(arg, str) for arg in command)
             or command.count("-o") != 1 or command[-1] == "-o"
@@ -167,7 +275,14 @@ def link_release(argv):
         command[index] = str(path)
     if missing:
         parser.error("Missing ordered link inputs:\n" + "\n".join(dict.fromkeys(missing)))
-    run(*command, cwd=output.parent)
+    with tempfile.TemporaryDirectory(prefix=".mana-overlays-", dir=output.parent) as temporary:
+        if args.modifier_source:
+            replace_modifier_shards(command, args.modifier_source.resolve(),
+                                    args.modifier_shards.resolve(), Path(temporary))
+        if args.fps_presenter:
+            replace_fps_presenter(command, args.modifier_source.resolve(),
+                                  args.fps_presenter.resolve(), Path(temporary))
+        run(*command, cwd=output.parent)
     run("/usr/bin/lipo", "-verify_arch", "arm64", output)
 
 
@@ -258,7 +373,8 @@ def main():
         (contents / "Info.plist").write_bytes(plistlib.dumps(dict(
             CFBundleIdentifier="local.mana.modifier.launcher", CFBundleExecutable="Launcher",
             CFBundleName="Secret of Mana Modifier Launcher", CFBundlePackageType="APPL",
-            CFBundleVersion="1", CFBundleShortVersionString="0.1.0")))
+            CFBundleVersion="1", CFBundleShortVersionString="0.1.0",
+            ManaHasFPSOverlay=b"MANA_MAC_SHOW_FPS\0" in image)))
         run("/usr/bin/codesign", "--force", "--sign", "-", macos / "mana-runtime")
         run("/usr/bin/codesign", "--force", "--sign", "-", app)
         run("/usr/bin/codesign", "--verify", "--deep", "--strict", app)
@@ -269,6 +385,8 @@ if __name__ == "__main__":
         prepare_vita(sys.argv[2:])
     elif sys.argv[1:2] == ["compile-release-objects"]:
         compile_release_objects(sys.argv[2:])
+    elif sys.argv[1:2] == ["prepare-mobile-fps"]:
+        prepare_mobile_fps(sys.argv[2:])
     elif sys.argv[1:2] == ["link-release"]:
         link_release(sys.argv[2:])
     elif sys.argv[1:2] == ["stage-release-resources"]:
