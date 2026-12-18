@@ -1,0 +1,5 @@
+*
+!/.gitignore
+!/launcher.m
+!/build.py
+!/README.md
