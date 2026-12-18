@@ -131,3 +131,53 @@ replays preserved 8 MP with Unlimited MP on and spent 3 MP (8 → 5) with it
 off. Both reached the 3,600-frame stop without a logged guest fault.
 This verifies the tested cast. Other offensive routes, including the
 previously faulting Fire Bouquet and Change Form routes, were not retested.
+
+## iPhone and Apple TV source preview
+
+`build-mobile.py` is the local overlay and UIKit launcher builder for the
+existing Apple ports derived from Mac build 25725. It recompiles the modified
+combat shards against the matching device toolchains and links five explicit
+overlay objects ahead of the guest archive. It checks all 48 affected symbols
+resolve to strong definitions, then emits a local executable for the matching
+release bundle. The UIKit launcher offers the three combat toggles and a
+safe-area FPS readout. The preview assumes you already have the compatible
+local release build trees, compiled release dependencies, and your own game
+and firmware inputs. It does not provide a clean-machine build from a dump.
+
+From the repository root, run once for each platform:
+
+```sh
+python3 build-mobile.py --base /path/to/local/apple-release \
+  --tv /path/to/local/tvos-update-workspace \
+  --launcher "$PWD/build.py" --out /path/to/local/output ios
+# Repeat with tvos instead of ios for Apple TV.
+```
+
+The output directory must exist and must not already contain the selected
+platform subdirectory. The base tree supplies the pinned `overlays`,
+`overlays-ios`, `overlays-tvos`, and `app-ios` Ninja projects. The TV update
+tree supplies `tv`, `tv-build`, and `guest/tv/libmana.a`. Use your own device
+provisioning and sign an isolated QA bundle before testing with a copied save.
+There are no device identifiers, provisioning profiles, saves, firmware,
+game files, generated lifts, or binaries in this preview.
+
+### Physical-device results
+
+- iPhone 15 Pro Max QA 25725.22 and Apple TV 4K QA 25725.82 loaded copied
+  saves and verified the top-left FPS readout and instant post-swing gauge
+  recovery. With the gauge modifier disabled the bar recovered normally.
+- Invulnerability preserved party HP on both devices. The disabled control
+  allowed lethal damage, then aborted during defeat cleanup on the missing
+  `sceGxmRenderTargetGetDriverMemBlock` guest import (NID `0x49553737`).
+- Unlimited MP is wired into both binaries. No successful on-device cast
+  was recorded, so its mobile behavior remains unverified. The Mac spell
+  result above applies to the Mac build.
+- The Apple TV test copy omitted three ending movies to fit available
+  storage. The complete local build retained them.
+
+## Credits
+
+Robert McNiel coordinated the port and device testing. OpenAI Codex contributed
+launcher and build tooling, modifier integration, FPS overlays, and QA replay
+automation for the Mac and mobile previews. The upstream runtime, tools, and
+game retain their original authorship and credits.
