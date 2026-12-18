@@ -181,3 +181,7 @@ Robert McNiel coordinated the port and device testing. OpenAI Codex contributed
 launcher and build tooling, modifier integration, FPS overlays, and QA replay
 automation for the Mac and mobile previews. The upstream runtime, tools, and
 game retain their original authorship and credits.
+
+## Support
+
+[Support Robert McNiel’s porting work on Venmo](https://www.venmo.com/u/Rob808_2002).
