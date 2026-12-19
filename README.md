@@ -5,6 +5,17 @@ port. It adds independent pre-launch switches for invulnerability, unlimited
 MP, and the 100% post-swing weapon gauge. It keeps a separate save profile.
 All switches start enabled to match the original modifier build.
 
+## Gameplay improvements
+
+- **Optional invulnerability.** Keeps party HP from dropping during boss hits when enabled. Verified on macOS, iPhone, and Apple TV.
+- **Optional 100% post-swing weapon gauge.** Refills the gauge immediately after an attack while preserving held-charge behavior. With the modifier off, the normal recovery delay applies.
+- **Optional Unlimited MP.** On macOS, a paired enemy-targeted Popoi spell test kept MP at 8 with the toggle on and spent 3 MP with it off. Spell coverage is limited, and the mobile toggle remains unverified.
+- **Optional FPS display.** The top-left counter reports newly rendered frames on macOS and is available in the iPhone and Apple TV previews.
+
+The local macOS port also has smoother party following around obstacles, fixes for gaps in music playback, and rendering fixes for the sword behind its stone and party silhouettes behind scenery. These were checked in specific local scenes. The launcher source preview uses a compatible local port build for these runtime improvements.
+
+On mobile, lethal damage can still crash during defeat cleanup. See the physical-device results below for details.
+
 ## Local setup
 
 Requirements are Apple Silicon macOS, Python 3, Xcode command-line tools,
