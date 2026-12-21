@@ -1,5 +1,17 @@
 # Secret of Mana Modifier Launcher
 
+**Platforms:** [macOS launcher](#macos-launcher) · [iPhone build](#iphone-build) · [Apple TV source preview](#iphone-and-apple-tv-source-preview)
+
+## iPhone build
+
+**Secret Of Mana HD** is the iPhone port with a native launcher, optional FPS counter, and switches for Invulnerability, Unlimited MP, and 100% Weapon Gauge. The combat switches default to off in the iPhone build.
+
+Build **25725.9** was verified on an iPhone Duo using copied saves. The New Game opening played at its 30 FPS source rate and entered the next scene. A combat replay verified invulnerability and instant weapon-gauge recovery. Unlimited MP passed a logic fixture and awaits an on-device spell test.
+
+See the [mobile build instructions](#iphone-and-apple-tv-source-preview) and [`build-mobile.py`](build-mobile.py) for the source preview and its local prerequisites. The signed iPhone installer and game data are kept private.
+
+## macOS launcher
+
 An Apple Silicon launcher for the local build 25725 of the 2018 Vita remake
 port. It adds independent pre-launch switches for invulnerability, unlimited
 MP, and the 100% post-swing weapon gauge. It keeps a separate save profile.
